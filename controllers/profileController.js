@@ -1,4 +1,5 @@
 const NutritionProfile = require("../models/NutritionProfile");
+const calculateNutritionTargets = require("../services/nutritionCalculator");
 
 // Create or update the logged-in user's nutrition profile
 const createOrUpdateProfile = async (req, res) => {
@@ -13,6 +14,7 @@ const createOrUpdateProfile = async (req, res) => {
       dietaryPreference,
     } = req.body;
 
+    // Check if all required fields are provided
     if (
       !age ||
       !gender ||
@@ -28,6 +30,7 @@ const createOrUpdateProfile = async (req, res) => {
       });
     }
 
+    // Check whether the user already has a nutrition profile
     let profile = await NutritionProfile.findOne({
       user: req.user._id,
     });
@@ -51,7 +54,7 @@ const createOrUpdateProfile = async (req, res) => {
       });
     }
 
-    // Create new profile
+    // Create new nutrition profile
     profile = await NutritionProfile.create({
       user: req.user._id,
       age,
@@ -80,10 +83,12 @@ const createOrUpdateProfile = async (req, res) => {
 // Get the logged-in user's nutrition profile
 const getProfile = async (req, res) => {
   try {
+    // Find the nutrition profile belonging to logged-in user
     const profile = await NutritionProfile.findOne({
       user: req.user._id,
     });
 
+    // Check whether profile exists
     if (!profile) {
       return res.status(404).json({
         success: false,
@@ -91,10 +96,15 @@ const getProfile = async (req, res) => {
       });
     }
 
+    // Calculate personalized nutrition targets
+    const nutritionTargets = calculateNutritionTargets(profile);
+
+    // Return profile and calculated nutrition targets
     return res.status(200).json({
       success: true,
       message: "Nutrition profile retrieved successfully",
       profile,
+      nutritionTargets,
     });
   } catch (error) {
     return res.status(500).json({
