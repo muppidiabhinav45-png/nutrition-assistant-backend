@@ -9,9 +9,13 @@ const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+// Register user
 router.post("/register", registerUser);
+
+// Login user
 router.post("/login", loginUser);
 
+// Protected user profile
 router.get("/profile", protect, (req, res) => {
   res.status(200).json({
     success: true,
