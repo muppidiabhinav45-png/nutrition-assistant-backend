@@ -56,15 +56,12 @@ const addFoodEntry = async (req, res) => {
 // Get today's food entries and nutrition totals
 const getTodayFoodEntries = async (req, res) => {
   try {
-    // Beginning of today
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
-    // Beginning of tomorrow
     const endOfDay = new Date();
     endOfDay.setHours(24, 0, 0, 0);
 
-    // Find today's entries belonging to logged-in user
     const foodEntries = await FoodEntry.find({
       user: req.user._id,
       loggedAt: {
@@ -73,7 +70,6 @@ const getTodayFoodEntries = async (req, res) => {
       },
     }).sort({ loggedAt: -1 });
 
-    // Calculate today's nutrition totals
     const totals = foodEntries.reduce(
       (result, entry) => {
         result.calories += entry.calories;
@@ -107,7 +103,38 @@ const getTodayFoodEntries = async (req, res) => {
   }
 };
 
+// Delete a food entry
+const deleteFoodEntry = async (req, res) => {
+  try {
+    const foodEntry = await FoodEntry.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
+
+    if (!foodEntry) {
+      return res.status(404).json({
+        success: false,
+        message: "Food entry not found",
+      });
+    }
+
+    await foodEntry.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: "Food entry deleted successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   addFoodEntry,
   getTodayFoodEntries,
+  deleteFoodEntry,
 };
