@@ -1,4 +1,5 @@
 const FoodEntry = require("../models/FoodEntry");
+
 const {
   analyzeFood,
 } = require("../services/foodNutritionService");
@@ -85,8 +86,12 @@ const getTodayFoodEntries = async (req, res) => {
     const totals = foodEntries.reduce(
       (result, entry) => {
         result.calories += entry.calories;
+
         result.protein += entry.protein;
-        result.carbohydrates += entry.carbohydrates;
+
+        result.carbohydrates +=
+          entry.carbohydrates;
+
         result.fat += entry.fat;
 
         return result;
@@ -114,9 +119,7 @@ const getTodayFoodEntries = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-
       message: "Server error",
-
       error: error.message,
     });
   }
@@ -136,7 +139,6 @@ const deleteFoodEntry = async (req, res) => {
     if (!foodEntry) {
       return res.status(404).json({
         success: false,
-
         message: "Food entry not found",
       });
     }
@@ -145,15 +147,12 @@ const deleteFoodEntry = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-
       message: "Food entry deleted successfully",
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
-
       message: "Server error",
-
       error: error.message,
     });
   }
@@ -202,21 +201,36 @@ const analyzeFoodEntry = async (req, res) => {
     return res.status(200).json({
       success: true,
 
-      message: "Food analyzed successfully",
+      message:
+        "Food analyzed successfully",
+
+      requiresConfirmation:
+        nutrition.match?.confidence !== "high",
 
       nutrition,
     });
   } catch (error) {
     console.error(
       "Food analysis error:",
-      error.response?.data || error.message
+      error.message
     );
 
     if (error.message === "Food not found") {
       return res.status(404).json({
         success: false,
-
         message: "Food not found",
+      });
+    }
+
+    if (
+      error.message.startsWith("Unsupported unit") ||
+      error.message.startsWith(
+        "Serving weight unavailable"
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
       });
     }
 
@@ -231,12 +245,11 @@ const analyzeFoodEntry = async (req, res) => {
 };
 
 
+// EXPORT CONTROLLER FUNCTIONS
+
 module.exports = {
   addFoodEntry,
-
   getTodayFoodEntries,
-
   deleteFoodEntry,
-
   analyzeFoodEntry,
 };
