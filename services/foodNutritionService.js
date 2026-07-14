@@ -788,6 +788,8 @@ if (
       "drink",
       "beverage",
       "dried",
+      "peel",
+
     ];
 
 
@@ -936,30 +938,48 @@ const selectBestFood = (
     scoredFoods[0];
 
 
-  const secondMatch =
-    scoredFoods[1];
+const secondMatch =
+  scoredFoods[1];
 
 
-  let confidence =
-    "high";
+const scoreGap =
+  secondMatch
+    ? bestMatch.score - secondMatch.score
+    : bestMatch.score;
 
 
-  if (
-    bestMatch.score < 200
-  ) {
-    confidence =
-      "low";
-  }
+let confidence;
 
-  else if (
-    secondMatch &&
-    bestMatch.score -
-    secondMatch.score < 30
-  ) {
-    confidence =
-      "medium";
-  }
 
+// LOW CONFIDENCE
+// Weak USDA match
+
+if (
+  bestMatch.score < 400
+) {
+  confidence = "low";
+}
+
+
+// HIGH CONFIDENCE
+// Strong score and clearly better
+// than alternative matches
+
+else if (
+  bestMatch.score >= 700 &&
+  scoreGap >= 80
+) {
+  confidence = "high";
+}
+
+
+// MEDIUM CONFIDENCE
+// Good match but similar USDA
+// alternatives exist
+
+else {
+  confidence = "medium";
+}
 
   return {
     food:
