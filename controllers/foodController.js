@@ -2,10 +2,13 @@ const FoodEntry = require("../models/FoodEntry");
 
 const {
   analyzeFood,
+  analyzeFoodByFdcId,
 } = require("../services/foodNutritionService");
 
 
+// ======================================================
 // ADD FOOD ENTRY
+// ======================================================
 
 const addFoodEntry = async (req, res) => {
   try {
@@ -51,6 +54,11 @@ const addFoodEntry = async (req, res) => {
       foodEntry,
     });
   } catch (error) {
+    console.error(
+      "Add food entry error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -60,7 +68,9 @@ const addFoodEntry = async (req, res) => {
 };
 
 
+// ======================================================
 // GET TODAY'S FOOD ENTRIES
+// ======================================================
 
 const getTodayFoodEntries = async (req, res) => {
   try {
@@ -85,14 +95,17 @@ const getTodayFoodEntries = async (req, res) => {
 
     const totals = foodEntries.reduce(
       (result, entry) => {
-        result.calories += entry.calories;
+        result.calories +=
+          Number(entry.calories) || 0;
 
-        result.protein += entry.protein;
+        result.protein +=
+          Number(entry.protein) || 0;
 
         result.carbohydrates +=
-          entry.carbohydrates;
+          Number(entry.carbohydrates) || 0;
 
-        result.fat += entry.fat;
+        result.fat +=
+          Number(entry.fat) || 0;
 
         return result;
       },
@@ -117,6 +130,11 @@ const getTodayFoodEntries = async (req, res) => {
       foodEntries,
     });
   } catch (error) {
+    console.error(
+      "Get food entries error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -126,7 +144,9 @@ const getTodayFoodEntries = async (req, res) => {
 };
 
 
+// ======================================================
 // DELETE FOOD ENTRY
+// ======================================================
 
 const deleteFoodEntry = async (req, res) => {
   try {
@@ -150,6 +170,11 @@ const deleteFoodEntry = async (req, res) => {
       message: "Food entry deleted successfully",
     });
   } catch (error) {
+    console.error(
+      "Delete food entry error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
       message: "Server error",
@@ -159,7 +184,9 @@ const deleteFoodEntry = async (req, res) => {
 };
 
 
-// ANALYZE FOOD
+// ======================================================
+// ANALYZE FOOD USING SEARCH QUERY
+// ======================================================
 
 const analyzeFoodEntry = async (req, res) => {
   try {
@@ -169,7 +196,10 @@ const analyzeFoodEntry = async (req, res) => {
       unit = "g",
     } = req.body;
 
-    if (!foodName || quantity == null) {
+    if (
+      !foodName ||
+      quantity == null
+    ) {
       return res.status(400).json({
         success: false,
 
@@ -178,7 +208,8 @@ const analyzeFoodEntry = async (req, res) => {
       });
     }
 
-    const numericQuantity = Number(quantity);
+    const numericQuantity =
+      Number(quantity);
 
     if (
       !Number.isFinite(numericQuantity) ||
@@ -192,11 +223,12 @@ const analyzeFoodEntry = async (req, res) => {
       });
     }
 
-    const nutrition = await analyzeFood(
-      foodName,
-      numericQuantity,
-      unit
-    );
+    const nutrition =
+      await analyzeFood(
+        foodName,
+        numericQuantity,
+        unit
+      );
 
     return res.status(200).json({
       success: true,
@@ -215,7 +247,9 @@ const analyzeFoodEntry = async (req, res) => {
       error.message
     );
 
-    if (error.message === "Food not found") {
+    if (
+      error.message === "Food not found"
+    ) {
       return res.status(404).json({
         success: false,
         message: "Food not found",
@@ -223,7 +257,11 @@ const analyzeFoodEntry = async (req, res) => {
     }
 
     if (
-      error.message.startsWith("Unsupported unit") ||
+      error.message ===
+        "Quantity must be greater than zero" ||
+      error.message.startsWith(
+        "Unsupported unit"
+      ) ||
       error.message.startsWith(
         "Serving weight unavailable"
       )
@@ -237,7 +275,8 @@ const analyzeFoodEntry = async (req, res) => {
     return res.status(500).json({
       success: false,
 
-      message: "Unable to analyze food",
+      message:
+        "Unable to analyze food",
 
       error: error.message,
     });
@@ -245,11 +284,124 @@ const analyzeFoodEntry = async (req, res) => {
 };
 
 
+// ======================================================
+// ANALYZE USER-SELECTED FOOD USING FDC ID
+// ======================================================
+
+const analyzeSelectedFood = async (
+  req,
+  res
+) => {
+  try {
+    const {
+      fdcId,
+      quantity,
+      unit = "g",
+      originalFoodName = "",
+    } = req.body;
+
+    if (
+      fdcId == null ||
+      quantity == null
+    ) {
+      return res.status(400).json({
+        success: false,
+
+        message:
+          "Please provide FDC ID and quantity",
+      });
+    }
+
+    const numericFdcId =
+      Number(fdcId);
+
+    const numericQuantity =
+      Number(quantity);
+
+    if (
+      !Number.isFinite(numericFdcId) ||
+      numericFdcId <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid FDC ID",
+      });
+    }
+
+    if (
+      !Number.isFinite(numericQuantity) ||
+      numericQuantity <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+
+        message:
+          "Quantity must be greater than zero",
+      });
+    }
+
+    const nutrition =
+      await analyzeFoodByFdcId(
+        numericFdcId,
+        numericQuantity,
+        unit,
+        originalFoodName
+      );
+
+    return res.status(200).json({
+      success: true,
+
+      message:
+        "Selected food analyzed successfully",
+
+      requiresConfirmation: false,
+
+      nutrition,
+    });
+  } catch (error) {
+    console.error(
+      "Selected food analysis error:",
+      error.message
+    );
+
+    if (
+      error.message === "Invalid FDC ID" ||
+      error.message === "Food not found" ||
+      error.message ===
+        "Quantity must be greater than zero" ||
+      error.message.startsWith(
+        "Unsupported unit"
+      ) ||
+      error.message.startsWith(
+        "Serving weight unavailable"
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+
+      message:
+        "Unable to analyze selected food",
+
+      error: error.message,
+    });
+  }
+};
+
+
+// ======================================================
 // EXPORT CONTROLLER FUNCTIONS
+// ======================================================
 
 module.exports = {
   addFoodEntry,
   getTodayFoodEntries,
   deleteFoodEntry,
   analyzeFoodEntry,
+  analyzeSelectedFood,
 };

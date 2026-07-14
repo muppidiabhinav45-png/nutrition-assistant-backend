@@ -1,18 +1,20 @@
 const axios = require("axios");
 
-const USDA_BASE_URL = "https://api.nal.usda.gov/fdc/v1";
+const USDA_BASE_URL =
+  "https://api.nal.usda.gov/fdc/v1";
 
 
 // ======================================================
 // TEXT NORMALIZATION
 // ======================================================
 
-const normalizeText = (text = "") =>
-  String(text)
+const normalizeText = (text = "") => {
+  return String(text)
     .toLowerCase()
     .trim()
     .replace(/[^\w\s]/g, " ")
     .replace(/\s+/g, " ");
+};
 
 
 // ======================================================
@@ -31,14 +33,18 @@ const aliases = {
   seeds: "seed",
 };
 
-const normalizeWord = (word) =>
-  aliases[word] || word;
 
-const getWords = (text) =>
-  normalizeText(text)
+const normalizeWord = (word) => {
+  return aliases[word] || word;
+};
+
+
+const getWords = (text) => {
+  return normalizeText(text)
     .split(" ")
     .filter(Boolean)
     .map(normalizeWord);
+};
 
 
 // ======================================================
@@ -58,15 +64,13 @@ const preparationWords = new Set([
   "scrambled",
 ]);
 
+
 const genericWords = new Set([
   "whole",
   "fresh",
   "plain",
 ]);
 
-
-// Foods/categories that should be penalized
-// unless explicitly requested.
 
 const unrelatedFoodWords = new Set([
   "cheese",
@@ -83,22 +87,15 @@ const unrelatedFoodWords = new Set([
   "cookie",
   "candy",
   "chips",
-
   "buttermilk",
-
   "butter",
   "paste",
-
   "breaded",
   "tender",
   "tenders",
-
   "babyfood",
 ]);
 
-
-// Processing methods that should be penalized
-// unless requested.
 
 const processedWords = new Set([
   "dehydrated",
@@ -122,12 +119,9 @@ const pieceWeights = {
   banana: 118,
   apple: 182,
   orange: 131,
-
   roti: 40,
   chapati: 40,
-
   idli: 39,
-
   bread: 28,
 };
 
@@ -154,7 +148,27 @@ const householdUnitWeights = {
 
 
 // ======================================================
-// GET NUTRIENT
+// FIND NUTRIENT
+//
+// Supports BOTH USDA response formats:
+//
+// SEARCH ENDPOINT:
+//
+// {
+//   nutrientName,
+//   unitName,
+//   value
+// }
+//
+// SINGLE FOOD ENDPOINT:
+//
+// {
+//   nutrient: {
+//     name,
+//     unitName
+//   },
+//   amount
+// }
 // ======================================================
 
 const findNutrient = (
@@ -162,38 +176,56 @@ const findNutrient = (
   nutrientNames,
   acceptedUnits = []
 ) => {
-  if (!food.foodNutrients) {
+  if (!Array.isArray(food.foodNutrients)) {
     return null;
   }
 
+
   return food.foodNutrients.find((item) => {
+
     const nutrientName = String(
-      item.nutrientName || ""
+      item.nutrientName ||
+      item.nutrient?.name ||
+      ""
     ).toLowerCase();
 
+
+    const unitName = String(
+      item.unitName ||
+      item.nutrient?.unitName ||
+      ""
+    ).toUpperCase();
+
+
     const nameMatched =
-      nutrientNames.some(
-        (name) =>
+      nutrientNames.some((name) => {
+        return (
           nutrientName ===
-          name.toLowerCase()
-      );
+          String(name).toLowerCase()
+        );
+      });
+
 
     if (!nameMatched) {
       return false;
     }
 
+
     if (acceptedUnits.length === 0) {
       return true;
     }
 
-    const unit = String(
-      item.unitName || ""
-    ).toUpperCase();
 
-    return acceptedUnits.includes(unit);
+    return acceptedUnits.includes(
+      unitName
+    );
   });
 };
 
+
+// ======================================================
+// GET NUTRIENT VALUE
+// ======================================================
 
 const getNutrientValue = (
   food,
@@ -206,7 +238,17 @@ const getNutrientValue = (
     acceptedUnits
   );
 
-  return Number(nutrient?.value) || 0;
+
+  if (!nutrient) {
+    return 0;
+  }
+
+
+  return Number(
+    nutrient.value ??
+    nutrient.amount ??
+    0
+  );
 };
 
 
@@ -216,8 +258,7 @@ const getNutrientValue = (
 
 const getCalories = (food) => {
 
-  // First preference:
-  // Energy explicitly stored as KCAL.
+  // STANDARD ENERGY
 
   const kcalEnergy = findNutrient(
     food,
@@ -225,12 +266,17 @@ const getCalories = (food) => {
     ["KCAL"]
   );
 
+
   if (kcalEnergy) {
-    return Number(kcalEnergy.value) || 0;
+    return Number(
+      kcalEnergy.value ??
+      kcalEnergy.amount ??
+      0
+    );
   }
 
 
-  // USDA may use more specific energy names.
+  // FOUNDATION FOODS MAY USE ATWATER ENERGY
 
   const specificEnergy = findNutrient(
     food,
@@ -241,13 +287,18 @@ const getCalories = (food) => {
     ["KCAL"]
   );
 
+
   if (specificEnergy) {
-    return Number(specificEnergy.value) || 0;
+    return Number(
+      specificEnergy.value ??
+      specificEnergy.amount ??
+      0
+    );
   }
 
 
-  // Final fallback:
-  // Calculate calories from macros.
+  // FINAL FALLBACK:
+  // CALCULATE FROM MACROS
 
   const protein = getNutrientValue(
     food,
@@ -255,11 +306,13 @@ const getCalories = (food) => {
     ["G"]
   );
 
+
   const carbohydrates = getNutrientValue(
     food,
     ["Carbohydrate, by difference"],
     ["G"]
   );
+
 
   const fat = getNutrientValue(
     food,
@@ -280,13 +333,19 @@ const getCalories = (food) => {
 // QUERY DETAILS
 // ======================================================
 
-const getQueryDetails = (searchQuery) => {
-  const words = getWords(searchQuery);
+const getQueryDetails = (
+  searchQuery
+) => {
+  const words = getWords(
+    searchQuery
+  );
+
 
   const preparation =
     words.filter((word) =>
       preparationWords.has(word)
     );
+
 
   const identityWords =
     words.filter(
@@ -294,6 +353,7 @@ const getQueryDetails = (searchQuery) => {
         !preparationWords.has(word) &&
         !genericWords.has(word)
     );
+
 
   return {
     words,
@@ -304,7 +364,7 @@ const getQueryDetails = (searchQuery) => {
 
 
 // ======================================================
-// SCORE FOOD
+// FOOD MATCHING SCORE
 // ======================================================
 
 const scoreFood = (
@@ -314,21 +374,30 @@ const scoreFood = (
   const query =
     normalizeText(searchQuery);
 
+
   const description =
-    normalizeText(food.description);
+    normalizeText(
+      food.description
+    );
+
 
   const queryDetails =
-    getQueryDetails(searchQuery);
+    getQueryDetails(
+      searchQuery
+    );
+
 
   const descriptionWords =
-    getWords(description);
+    getWords(
+      description
+    );
 
 
   let score = 0;
 
 
   // ====================================================
-  // EXACT DESCRIPTION MATCH
+  // EXACT MATCH
   // ====================================================
 
   if (description === query) {
@@ -352,6 +421,7 @@ const scoreFood = (
       return -10000;
     }
 
+
     score += 180;
   }
 
@@ -370,7 +440,7 @@ const scoreFood = (
 
 
   // ====================================================
-  // FOOD WORD APPEARS EARLY
+  // IDENTITY WORD POSITION
   // ====================================================
 
   for (
@@ -382,9 +452,12 @@ const scoreFood = (
         identityWord
       );
 
+
     if (position === 0) {
       score += 80;
-    } else if (position === 1) {
+    }
+
+    else if (position === 1) {
       score += 40;
     }
   }
@@ -404,7 +477,9 @@ const scoreFood = (
       )
     ) {
       score += 120;
-    } else {
+    }
+
+    else {
       score -= 40;
     }
   }
@@ -419,7 +494,10 @@ const scoreFood = (
     of unrelatedFoodWords
   ) {
     const normalizedUnwanted =
-      normalizeWord(unwantedWord);
+      normalizeWord(
+        unwantedWord
+      );
+
 
     if (
       descriptionWords.includes(
@@ -456,79 +534,8 @@ const scoreFood = (
 
 
   // ====================================================
-  // SPECIAL IDENTITY PROTECTION
-
+  // MILK PROTECTION
   // ====================================================
-
-  // Milk should not become buttermilk.
-  // ====================================================
-// FOOD FORM MATCHING
-// ====================================================
-
-// Prevent normal milk queries from matching dry milk powder.
-
-if (
-  queryDetails.identityWords.includes("milk") &&
-  !queryDetails.words.includes("dry")
-) {
-  if (descriptionWords.includes("dry")) {
-    score -= 600;
-  }
-}
-
-
-// Prevent normal oats queries from matching oat bran.
-
-if (
-  queryDetails.identityWords.includes("oat") &&
-  !queryDetails.words.includes("bran")
-) {
-  if (descriptionWords.includes("bran")) {
-    score -= 500;
-  }
-}
-
-
-// Prevent sesame seeds from matching sesame meal.
-
-if (
-  queryDetails.identityWords.includes("sesame") &&
-  queryDetails.identityWords.includes("seed") &&
-  !queryDetails.words.includes("meal")
-) {
-  if (descriptionWords.includes("meal")) {
-    score -= 600;
-  }
-}
-
-
-// Prefer unprocessed sesame seeds.
-
-if (
-  queryDetails.identityWords.includes("sesame") &&
-  queryDetails.identityWords.includes("seed")
-) {
-  if (
-    descriptionWords.includes("whole") ||
-    descriptionWords.includes("raw")
-  ) {
-    score += 100;
-  }
-}
-
-
-// Prevent generic cooked chicken breast from selecting fried chicken.
-
-if (
-  queryDetails.identityWords.includes("chicken") &&
-  queryDetails.identityWords.includes("breast") &&
-  queryDetails.words.includes("cooked") &&
-  !queryDetails.words.includes("fried")
-) {
-  if (descriptionWords.includes("fried")) {
-    score -= 500;
-  }
-}
 
   if (
     queryDetails.identityWords.includes(
@@ -542,7 +549,9 @@ if (
   }
 
 
-  // Sesame seed should not become sesame butter/paste.
+  // ====================================================
+  // SESAME BUTTER / PASTE PROTECTION
+  // ====================================================
 
   if (
     queryDetails.identityWords.includes(
@@ -565,7 +574,9 @@ if (
   }
 
 
-  // Chicken breast should avoid breaded products.
+  // ====================================================
+  // CHICKEN BREADED PROTECTION
+  // ====================================================
 
   if (
     queryDetails.identityWords.includes(
@@ -586,6 +597,128 @@ if (
 
 
   // ====================================================
+  // PREVENT NORMAL MILK FROM MATCHING DRY MILK
+  // ====================================================
+
+  if (
+    queryDetails.identityWords.includes(
+      "milk"
+    ) &&
+    !queryDetails.words.includes(
+      "dry"
+    )
+  ) {
+    if (
+      descriptionWords.includes(
+        "dry"
+      )
+    ) {
+      score -= 600;
+    }
+  }
+
+
+  // ====================================================
+  // PREVENT OATS FROM MATCHING OAT BRAN
+  // ====================================================
+
+  if (
+    queryDetails.identityWords.includes(
+      "oat"
+    ) &&
+    !queryDetails.words.includes(
+      "bran"
+    )
+  ) {
+    if (
+      descriptionWords.includes(
+        "bran"
+      )
+    ) {
+      score -= 500;
+    }
+  }
+
+
+  // ====================================================
+  // PREVENT SESAME SEEDS FROM MATCHING SESAME MEAL
+  // ====================================================
+
+  if (
+    queryDetails.identityWords.includes(
+      "sesame"
+    ) &&
+    queryDetails.identityWords.includes(
+      "seed"
+    ) &&
+    !queryDetails.words.includes(
+      "meal"
+    )
+  ) {
+    if (
+      descriptionWords.includes(
+        "meal"
+      )
+    ) {
+      score -= 600;
+    }
+  }
+
+
+  // ====================================================
+  // PREFER WHOLE / RAW SESAME SEEDS
+  // ====================================================
+
+  if (
+    queryDetails.identityWords.includes(
+      "sesame"
+    ) &&
+    queryDetails.identityWords.includes(
+      "seed"
+    )
+  ) {
+    if (
+      descriptionWords.includes(
+        "whole"
+      ) ||
+      descriptionWords.includes(
+        "raw"
+      )
+    ) {
+      score += 100;
+    }
+  }
+
+
+  // ====================================================
+  // PREVENT GENERIC COOKED CHICKEN FROM MATCHING FRIED
+  // ====================================================
+
+  if (
+    queryDetails.identityWords.includes(
+      "chicken"
+    ) &&
+    queryDetails.identityWords.includes(
+      "breast"
+    ) &&
+    queryDetails.words.includes(
+      "cooked"
+    ) &&
+    !queryDetails.words.includes(
+      "fried"
+    )
+  ) {
+    if (
+      descriptionWords.includes(
+        "fried"
+      )
+    ) {
+      score -= 500;
+    }
+  }
+
+
+  // ====================================================
   // DESCRIPTION COMPLEXITY
   // ====================================================
 
@@ -594,10 +727,12 @@ if (
       0,
 
       descriptionWords.length -
-        queryDetails.words.length
+      queryDetails.words.length
     );
 
-  score -= extraWordCount * 5;
+
+  score -=
+    extraWordCount * 5;
 
 
   // ====================================================
@@ -605,13 +740,16 @@ if (
   // ====================================================
 
   if (
-    food.dataType === "Foundation"
+    food.dataType ===
+    "Foundation"
   ) {
     score += 50;
   }
 
+
   if (
-    food.dataType === "SR Legacy"
+    food.dataType ===
+    "SR Legacy"
   ) {
     score += 40;
   }
@@ -634,25 +772,27 @@ const selectBestFood = (
   }
 
 
-  const scoredFoods = foods
-    .map((food) => ({
-      food,
-
-      score: scoreFood(
+  const scoredFoods =
+    foods
+      .map((food) => ({
         food,
-        foodName
-      ),
-    }))
 
-    .filter(
-      (item) =>
-        item.score > -10000
-    )
+        score:
+          scoreFood(
+            food,
+            foodName
+          ),
+      }))
 
-    .sort(
-      (a, b) =>
-        b.score - a.score
-    );
+      .filter(
+        (item) =>
+          item.score > -10000
+      )
+
+      .sort(
+        (a, b) =>
+          b.score - a.score
+      );
 
 
   if (
@@ -665,25 +805,29 @@ const selectBestFood = (
   const bestMatch =
     scoredFoods[0];
 
+
   const secondMatch =
     scoredFoods[1];
 
 
-  let confidence = "high";
+  let confidence =
+    "high";
 
 
   if (
     bestMatch.score < 200
   ) {
-    confidence = "low";
+    confidence =
+      "low";
   }
 
   else if (
     secondMatch &&
     bestMatch.score -
-      secondMatch.score < 30
+    secondMatch.score < 30
   ) {
-    confidence = "medium";
+    confidence =
+      "medium";
   }
 
 
@@ -726,16 +870,24 @@ const findPieceWeight = (
   const words =
     getWords(foodName);
 
-  for (const word of words) {
-    if (pieceWeights[word]) {
+
+  for (
+    const word
+    of words
+  ) {
+    if (
+      pieceWeights[word]
+    ) {
       return {
-        food: word,
+        food:
+          word,
 
         grams:
           pieceWeights[word],
       };
     }
   }
+
 
   return null;
 };
@@ -762,7 +914,8 @@ const convertQuantityToGrams = (
     normalizedUnit === "grams"
   ) {
     return {
-      grams: quantity,
+      grams:
+        quantity,
 
       assumption:
         `${quantity} grams`,
@@ -787,7 +940,7 @@ const convertQuantityToGrams = (
   }
 
 
-  // PIECES
+  // PIECES / ITEMS
 
   if (
     normalizedUnit === "piece" ||
@@ -796,7 +949,9 @@ const convertQuantityToGrams = (
     normalizedUnit === "items"
   ) {
     const pieceWeight =
-      findPieceWeight(foodName);
+      findPieceWeight(
+        foodName
+      );
 
 
     if (!pieceWeight) {
@@ -847,118 +1002,19 @@ const convertQuantityToGrams = (
 
 
 // ======================================================
-// ANALYZE FOOD
+// BUILD NUTRITION RESULT
 // ======================================================
 
-const analyzeFood = async (
-  foodName,
-  quantity = 100,
-  unit = "g"
-) => {
-  if (
-    !process.env.USDA_API_KEY
-  ) {
-    throw new Error(
-      "USDA API key is missing"
-    );
-  }
-
-
-  const numericQuantity =
-    Number(quantity);
-
-
-  if (
-    !Number.isFinite(
-      numericQuantity
-    ) ||
-    numericQuantity <= 0
-  ) {
-    throw new Error(
-      "Quantity must be greater than zero"
-    );
-  }
-
-
-  // ====================================================
-  // QUANTITY CONVERSION
-  // ====================================================
-
-  const quantityResult =
-    convertQuantityToGrams(
-      foodName,
-      numericQuantity,
-      unit
-    );
-
-
-  const grams =
-    quantityResult.grams;
-
-
-  // ====================================================
-  // USDA SEARCH
-  // ====================================================
-
-  const response =
-    await axios.get(
-      `${USDA_BASE_URL}/foods/search`,
-
-      {
-        params: {
-          api_key:
-            process.env.USDA_API_KEY,
-
-          query:
-            foodName,
-
-          pageSize:
-            50,
-
-          dataType:
-            "Foundation,SR Legacy",
-        },
-      }
-    );
-
-
-  const foods =
-    response.data.foods;
-
-
-  if (!foods?.length) {
-    throw new Error(
-      "Food not found"
-    );
-  }
-
-
-  // ====================================================
-  // SELECT FOOD
-  // ====================================================
-
-  const selection =
-    selectBestFood(
-      foods,
-      foodName
-    );
-
-
-  if (!selection) {
-    throw new Error(
-      "Food not found"
-    );
-  }
-
-
-  const food =
-    selection.food;
-
-
-  // ====================================================
-  // NUTRITION PER 100 G
-  // ====================================================
-
+const buildNutritionResult = ({
+  food,
+  searchedFood,
+  numericQuantity,
+  unit,
+  grams,
+  servingAssumption,
+  match,
+  candidates = [],
+}) => {
   const caloriesPer100g =
     getCalories(food);
 
@@ -966,9 +1022,7 @@ const analyzeFood = async (
   const proteinPer100g =
     getNutrientValue(
       food,
-
       ["Protein"],
-
       ["G"]
     );
 
@@ -976,11 +1030,9 @@ const analyzeFood = async (
   const carbohydratesPer100g =
     getNutrientValue(
       food,
-
       [
         "Carbohydrate, by difference",
       ],
-
       ["G"]
     );
 
@@ -988,30 +1040,19 @@ const analyzeFood = async (
   const fatPer100g =
     getNutrientValue(
       food,
-
       [
         "Total lipid (fat)",
       ],
-
       ["G"]
     );
 
-
-  // ====================================================
-  // CALCULATE USER QUANTITY
-  // ====================================================
 
   const multiplier =
     grams / 100;
 
 
-  // ====================================================
-  // RESULT
-  // ====================================================
-
   return {
-    searchedFood:
-      foodName,
+    searchedFood,
 
     foodName:
       food.description,
@@ -1026,8 +1067,7 @@ const analyzeFood = async (
         grams.toFixed(1)
       ),
 
-    servingAssumption:
-      quantityResult.assumption,
+    servingAssumption,
 
 
     calories:
@@ -1089,17 +1129,9 @@ const analyzeFood = async (
     },
 
 
-    match: {
-      confidence:
-        selection.confidence,
+    match,
 
-      score:
-        selection.score,
-    },
-
-
-    candidates:
-      selection.candidates,
+    candidates,
 
 
     source:
@@ -1117,9 +1149,267 @@ const analyzeFood = async (
 
 
 // ======================================================
+// ANALYZE FOOD USING SEARCH
+// ======================================================
+
+const analyzeFood = async (
+  foodName,
+  quantity = 100,
+  unit = "g"
+) => {
+  if (
+    !process.env.USDA_API_KEY
+  ) {
+    throw new Error(
+      "USDA API key is missing"
+    );
+  }
+
+
+  const numericQuantity =
+    Number(quantity);
+
+
+  if (
+    !Number.isFinite(
+      numericQuantity
+    ) ||
+    numericQuantity <= 0
+  ) {
+    throw new Error(
+      "Quantity must be greater than zero"
+    );
+  }
+
+
+  // CONVERT QUANTITY
+
+  const quantityResult =
+    convertQuantityToGrams(
+      foodName,
+      numericQuantity,
+      unit
+    );
+
+
+  const grams =
+    quantityResult.grams;
+
+
+  // SEARCH USDA
+
+  const response =
+    await axios.get(
+      `${USDA_BASE_URL}/foods/search`,
+
+      {
+        params: {
+          api_key:
+            process.env.USDA_API_KEY,
+
+          query:
+            foodName,
+
+          pageSize:
+            50,
+
+          dataType:
+            "Foundation,SR Legacy",
+        },
+      }
+    );
+
+
+  const foods =
+    response.data.foods;
+
+
+  if (!foods?.length) {
+    throw new Error(
+      "Food not found"
+    );
+  }
+
+
+  // SELECT BEST FOOD
+
+  const selection =
+    selectBestFood(
+      foods,
+      foodName
+    );
+
+
+  if (!selection) {
+    throw new Error(
+      "Food not found"
+    );
+  }
+
+
+  const food =
+    selection.food;
+
+
+  return buildNutritionResult({
+    food,
+
+    searchedFood:
+      foodName,
+
+    numericQuantity,
+
+    unit,
+
+    grams,
+
+    servingAssumption:
+      quantityResult.assumption,
+
+    match: {
+      confidence:
+        selection.confidence,
+
+      score:
+        selection.score,
+    },
+
+    candidates:
+      selection.candidates,
+  });
+};
+
+
+// ======================================================
+// ANALYZE EXACT FOOD USING FDC ID
+// ======================================================
+
+const analyzeFoodByFdcId = async (
+  fdcId,
+  quantity = 100,
+  unit = "g",
+  originalFoodName = ""
+) => {
+  if (
+    !process.env.USDA_API_KEY
+  ) {
+    throw new Error(
+      "USDA API key is missing"
+    );
+  }
+
+
+  const numericFdcId =
+    Number(fdcId);
+
+
+  const numericQuantity =
+    Number(quantity);
+
+
+  if (
+    !Number.isFinite(
+      numericFdcId
+    ) ||
+    numericFdcId <= 0
+  ) {
+    throw new Error(
+      "Invalid FDC ID"
+    );
+  }
+
+
+  if (
+    !Number.isFinite(
+      numericQuantity
+    ) ||
+    numericQuantity <= 0
+  ) {
+    throw new Error(
+      "Quantity must be greater than zero"
+    );
+  }
+
+
+  // FETCH EXACT USDA FOOD
+
+  const response =
+    await axios.get(
+      `${USDA_BASE_URL}/food/${numericFdcId}`,
+
+      {
+        params: {
+          api_key:
+            process.env.USDA_API_KEY,
+        },
+      }
+    );
+
+
+  const food =
+    response.data;
+
+
+  if (!food) {
+    throw new Error(
+      "Food not found"
+    );
+  }
+
+
+  // CONVERT USER QUANTITY
+
+  const quantityResult =
+    convertQuantityToGrams(
+      originalFoodName ||
+      food.description,
+
+      numericQuantity,
+
+      unit
+    );
+
+
+  const grams =
+    quantityResult.grams;
+
+
+  // BUILD RESULT
+
+  return buildNutritionResult({
+    food,
+
+    searchedFood:
+      originalFoodName ||
+      food.description,
+
+    numericQuantity,
+
+    unit,
+
+    grams,
+
+    servingAssumption:
+      quantityResult.assumption,
+
+    match: {
+      confidence:
+        "confirmed",
+
+      score:
+        null,
+    },
+
+    candidates: [],
+  });
+};
+
+
+// ======================================================
 // EXPORT
 // ======================================================
 
 module.exports = {
   analyzeFood,
+  analyzeFoodByFdcId,
 };
