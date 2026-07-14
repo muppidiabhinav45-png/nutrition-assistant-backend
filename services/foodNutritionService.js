@@ -367,397 +367,527 @@ const getQueryDetails = (
 // FOOD MATCHING SCORE
 // ======================================================
 
-const scoreFood = (
-  food,
-  searchQuery
-) => {
-  const query =
-    normalizeText(searchQuery);
+const scoreFood = (food, searchQuery) => {
+  const query = normalizeText(searchQuery);
 
+  const description = normalizeText(
+    food.description
+  );
 
-  const description =
-    normalizeText(
-      food.description
-    );
+  const queryDetails = getQueryDetails(
+    searchQuery
+  );
 
-
-  const queryDetails =
-    getQueryDetails(
-      searchQuery
-    );
-
-
-  const descriptionWords =
-    getWords(
-      description
-    );
-
+  const descriptionWords = getWords(
+    description
+  );
 
   let score = 0;
 
 
-  // ====================================================
-  // EXACT MATCH
-  // ====================================================
+  // ==========================================
+  // EXACT DESCRIPTION MATCH
+  // ==========================================
 
   if (description === query) {
-    score += 500;
+    score += 1000;
   }
 
 
-  // ====================================================
+  // ==========================================
   // REQUIRED FOOD IDENTITY
-  // ====================================================
+  //
+  // Example:
+  // oats -> result must contain oat
+  // chicken breast -> must contain both words
+  // ==========================================
 
   for (
     const identityWord
     of queryDetails.identityWords
   ) {
     if (
-      !descriptionWords.includes(
-        identityWord
-      )
+      !descriptionWords.includes(identityWord)
     ) {
       return -10000;
     }
 
-
-    score += 180;
+    score += 200;
   }
 
 
-  // ====================================================
-  // FIRST WORD MATCH
-  // ====================================================
+  // ==========================================
+  // REWARD QUERY WORD COVERAGE
+  // ==========================================
+
+  for (
+    const queryWord
+    of queryDetails.words
+  ) {
+    if (
+      descriptionWords.includes(queryWord)
+    ) {
+      score += 60;
+    }
+  }
+
+
+  // ==========================================
+  // FIRST FOOD WORD MATCH
+  // ==========================================
 
   if (
     queryDetails.identityWords.length > 0 &&
     descriptionWords[0] ===
       queryDetails.identityWords[0]
   ) {
-    score += 150;
+    score += 180;
   }
 
 
-  // ====================================================
-  // IDENTITY WORD POSITION
-  // ====================================================
+  // ==========================================
+  // FOOD IDENTITY POSITION
+  // ==========================================
 
   for (
     const identityWord
     of queryDetails.identityWords
   ) {
     const position =
-      descriptionWords.indexOf(
-        identityWord
-      );
-
+      descriptionWords.indexOf(identityWord);
 
     if (position === 0) {
-      score += 80;
+      score += 100;
     }
 
     else if (position === 1) {
-      score += 40;
+      score += 50;
     }
   }
 
 
-  // ====================================================
+  // ==========================================
   // PREPARATION MATCHING
-  // ====================================================
+  // ==========================================
 
   for (
     const preparation
     of queryDetails.preparation
   ) {
     if (
-      descriptionWords.includes(
-        preparation
-      )
+      descriptionWords.includes(preparation)
     ) {
-      score += 120;
+      score += 180;
     }
 
     else {
-      score -= 40;
+      score -= 60;
     }
   }
 
 
-  // ====================================================
-  // PENALIZE UNRELATED FOOD TYPES
-  // ====================================================
+  // ==========================================
+  // IMPORTANT:
+  // PENALIZE EXTRA FOOD IDENTITIES
+  //
+  // Fixes:
+  // oats -> oat milk
+  // rice -> rice noodles
+  // milk -> milk cheese
+  // apple -> apple juice
+  // ==========================================
+
+  const secondaryFoodWords = new Set([
+    "milk",
+    "cheese",
+    "yogurt",
+    "butter",
+    "cream",
+
+    "noodle",
+    "pasta",
+
+    "juice",
+    "sauce",
+    "soup",
+
+    "bread",
+    "cake",
+    "cookie",
+    "cereal",
+
+    "flour",
+    "powder",
+    "meal",
+
+    "paste",
+    "oil",
+
+    "bran",
+
+    "tender",
+
+    "beverage",
+    "drink",
+  ]);
+
 
   for (
-    const unwantedWord
-    of unrelatedFoodWords
-  ) {
-    const normalizedUnwanted =
-      normalizeWord(
-        unwantedWord
-      );
-
-
-    if (
-      descriptionWords.includes(
-        normalizedUnwanted
-      ) &&
-      !queryDetails.words.includes(
-        normalizedUnwanted
-      )
-    ) {
-      score -= 350;
-    }
-  }
-
-
-  // ====================================================
-  // PENALIZE UNREQUESTED PROCESSING
-  // ====================================================
-
-  for (
-    const processedWord
-    of processedWords
+    const extraFoodWord
+    of secondaryFoodWords
   ) {
     if (
-      descriptionWords.includes(
-        processedWord
-      ) &&
-      !queryDetails.words.includes(
-        processedWord
-      )
-    ) {
-      score -= 180;
-    }
-  }
-
-
-  // ====================================================
-  // MILK PROTECTION
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "milk"
-    ) &&
-    descriptionWords.includes(
-      "buttermilk"
-    )
-  ) {
-    score -= 700;
-  }
-
-
-  // ====================================================
-  // SESAME BUTTER / PASTE PROTECTION
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "sesame"
-    ) &&
-    queryDetails.identityWords.includes(
-      "seed"
-    )
-  ) {
-    if (
-      descriptionWords.includes(
-        "butter"
-      ) ||
-      descriptionWords.includes(
-        "paste"
-      )
-    ) {
-      score -= 700;
-    }
-  }
-
-
-  // ====================================================
-  // CHICKEN BREADED PROTECTION
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "chicken"
-    ) &&
-    queryDetails.identityWords.includes(
-      "breast"
-    )
-  ) {
-    if (
-      descriptionWords.includes(
-        "breaded"
-      )
-    ) {
-      score -= 700;
-    }
-  }
-
-
-  // ====================================================
-  // PREVENT NORMAL MILK FROM MATCHING DRY MILK
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "milk"
-    ) &&
-    !queryDetails.words.includes(
-      "dry"
-    )
-  ) {
-    if (
-      descriptionWords.includes(
-        "dry"
-      )
-    ) {
-      score -= 600;
-    }
-  }
-
-
-  // ====================================================
-  // PREVENT OATS FROM MATCHING OAT BRAN
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "oat"
-    ) &&
-    !queryDetails.words.includes(
-      "bran"
-    )
-  ) {
-    if (
-      descriptionWords.includes(
-        "bran"
-      )
+      descriptionWords.includes(extraFoodWord) &&
+      !queryDetails.words.includes(extraFoodWord)
     ) {
       score -= 500;
     }
   }
 
 
-  // ====================================================
-  // PREVENT SESAME SEEDS FROM MATCHING SESAME MEAL
-  // ====================================================
+  // ==========================================
+  // OATS PROTECTION
+  //
+  // oats should prefer actual oats
+  // ==========================================
 
   if (
-    queryDetails.identityWords.includes(
-      "sesame"
-    ) &&
-    queryDetails.identityWords.includes(
-      "seed"
-    ) &&
-    !queryDetails.words.includes(
-      "meal"
-    )
+    queryDetails.identityWords.includes("oat")
   ) {
     if (
-      descriptionWords.includes(
-        "meal"
-      )
+      descriptionWords.includes("milk") &&
+      !queryDetails.words.includes("milk")
     ) {
-      score -= 600;
+      score -= 1000;
     }
-  }
 
 
-  // ====================================================
-  // PREFER WHOLE / RAW SESAME SEEDS
-  // ====================================================
-
-  if (
-    queryDetails.identityWords.includes(
-      "sesame"
-    ) &&
-    queryDetails.identityWords.includes(
-      "seed"
-    )
-  ) {
     if (
-      descriptionWords.includes(
-        "whole"
-      ) ||
-      descriptionWords.includes(
-        "raw"
-      )
+      descriptionWords.includes("bran") &&
+      !queryDetails.words.includes("bran")
+    ) {
+      score -= 700;
+    }
+
+
+    if (
+      descriptionWords.includes("oil") &&
+      !queryDetails.words.includes("oil")
+    ) {
+      score -= 1000;
+    }
+
+
+    if (
+      descriptionWords.includes("whole") &&
+      descriptionWords.includes("grain")
+    ) {
+      score += 200;
+    }
+
+
+    if (
+      descriptionWords.includes("rolled") ||
+      descriptionWords.includes("steel")
     ) {
       score += 100;
     }
   }
 
 
-  // ====================================================
-  // PREVENT GENERIC COOKED CHICKEN FROM MATCHING FRIED
-  // ====================================================
+  // ==========================================
+  // MILK PROTECTION
+  // ==========================================
 
   if (
-    queryDetails.identityWords.includes(
-      "chicken"
-    ) &&
-    queryDetails.identityWords.includes(
-      "breast"
-    ) &&
-    queryDetails.words.includes(
-      "cooked"
-    ) &&
-    !queryDetails.words.includes(
-      "fried"
-    )
+    queryDetails.identityWords.includes("milk")
   ) {
     if (
-      descriptionWords.includes(
-        "fried"
-      )
+      descriptionWords.includes("buttermilk")
     ) {
-      score -= 500;
+      score -= 1000;
+    }
+
+
+    if (
+      descriptionWords.includes("dry") &&
+      !queryDetails.words.includes("dry")
+    ) {
+      score -= 1000;
+    }
+
+
+    if (
+      descriptionWords.includes("powder") &&
+      !queryDetails.words.includes("powder")
+    ) {
+      score -= 1000;
+    }
+
+
+    // Prefer actual fluid milk
+
+    if (
+      descriptionWords.includes("fluid")
+    ) {
+      score += 200;
     }
   }
 
 
-  // ====================================================
+// ==========================================
+// RICE PROTECTION
+// ==========================================
+
+if (
+  queryDetails.identityWords.includes("rice")
+) {
+  const hasRiceNoodle =
+    descriptionWords.includes("noodle") ||
+    descriptionWords.includes("noodles");
+
+  if (
+    hasRiceNoodle &&
+    !queryDetails.words.includes("noodle") &&
+    !queryDetails.words.includes("noodles")
+  ) {
+    score -= 1500;
+  }
+
+  if (
+    descriptionWords.includes("flour") &&
+    !queryDetails.words.includes("flour")
+  ) {
+    score -= 1000;
+  }
+
+  if (
+    descriptionWords.includes("cake") &&
+    !queryDetails.words.includes("cake")
+  ) {
+    score -= 800;
+  }
+
+  // Prefer normal cooked rice
+
+  if (
+    descriptionWords.includes("cooked") &&
+    !hasRiceNoodle
+  ) {
+    score += 200;
+  }
+}
+
+
+  // ==========================================
+  // CHICKEN BREAST PROTECTION
+  // ==========================================
+
+  if (
+    queryDetails.identityWords.includes("chicken") &&
+    queryDetails.identityWords.includes("breast")
+  ) {
+    if (
+      descriptionWords.includes("breaded") &&
+      !queryDetails.words.includes("breaded")
+    ) {
+      score -= 1200;
+    }
+
+
+    if (
+      descriptionWords.includes("tender") &&
+      !queryDetails.words.includes("tender")
+    ) {
+      score -= 800;
+    }
+
+
+    if (
+      descriptionWords.includes("fried") &&
+      !queryDetails.words.includes("fried")
+    ) {
+      score -= 700;
+    }
+
+
+    if (
+      descriptionWords.includes("meat") &&
+      descriptionWords.includes("only")
+    ) {
+      score += 150;
+    }
+
+
+    if (
+      descriptionWords.includes("skinless")
+    ) {
+      score += 100;
+    }
+  }
+
+
+  // ==========================================
+  // SESAME SEEDS PROTECTION
+  // ==========================================
+
+  if (
+    queryDetails.identityWords.includes("sesame") &&
+    queryDetails.identityWords.includes("seed")
+  ) {
+    if (
+      descriptionWords.includes("butter") ||
+      descriptionWords.includes("paste")
+    ) {
+      score -= 1200;
+    }
+
+
+    if (
+      descriptionWords.includes("meal") &&
+      !queryDetails.words.includes("meal")
+    ) {
+      score -= 1000;
+    }
+
+
+    if (
+      descriptionWords.includes("whole")
+    ) {
+      score += 200;
+    }
+  }
+
+
+  // ==========================================
+  // FRUIT PROTECTION
+  //
+  // apple -> apple fruit
+  // not juice, sauce, pie, etc.
+  // ==========================================
+
+  const fruitWords = [
+    "apple",
+    "banana",
+    "orange",
+  ];
+
+
+  const isFruitQuery =
+    fruitWords.some((fruit) =>
+      queryDetails.identityWords.includes(fruit)
+    );
+
+
+  if (isFruitQuery) {
+    const fruitProductWords = [
+      "juice",
+      "sauce",
+      "pie",
+      "cake",
+      "drink",
+      "beverage",
+      "dried",
+    ];
+
+
+    for (
+      const productWord
+      of fruitProductWords
+    ) {
+      if (
+        descriptionWords.includes(productWord) &&
+        !queryDetails.words.includes(productWord)
+      ) {
+        score -= 1000;
+      }
+    }
+
+
+    if (
+      descriptionWords.includes("raw")
+    ) {
+      score += 100;
+    }
+  }
+
+
+  // ==========================================
+  // UNREQUESTED PROCESSED FOOD PENALTY
+  // ==========================================
+
+  for (
+    const processedWord
+    of processedWords
+  ) {
+    if (
+      descriptionWords.includes(processedWord) &&
+      !queryDetails.words.includes(processedWord)
+    ) {
+      score -= 250;
+    }
+  }
+
+
+  // ==========================================
+  // UNREQUESTED PREPARATION PENALTY
+  //
+  // "cooked chicken" should not strongly
+  // prefer fried chicken.
+  // ==========================================
+
+  for (
+    const preparationWord
+    of preparationWords
+  ) {
+    if (
+      descriptionWords.includes(preparationWord) &&
+      !queryDetails.preparation.includes(
+        preparationWord
+      )
+    ) {
+      score -= 30;
+    }
+  }
+
+
+  // ==========================================
   // DESCRIPTION COMPLEXITY
-  // ====================================================
+  //
+  // Prefer simpler USDA descriptions.
+  // ==========================================
 
   const extraWordCount =
     Math.max(
       0,
-
       descriptionWords.length -
       queryDetails.words.length
     );
 
 
-  score -=
-    extraWordCount * 5;
+  score -= extraWordCount * 8;
 
 
-  // ====================================================
+  // ==========================================
   // USDA DATA QUALITY
-  // ====================================================
+  // ==========================================
 
   if (
-    food.dataType ===
-    "Foundation"
+    food.dataType === "Foundation"
+  ) {
+    score += 70;
+  }
+
+
+  if (
+    food.dataType === "SR Legacy"
   ) {
     score += 50;
   }
 
 
-  if (
-    food.dataType ===
-    "SR Legacy"
-  ) {
-    score += 40;
-  }
-
-
   return score;
 };
-
 
 // ======================================================
 // SELECT BEST FOOD
