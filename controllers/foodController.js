@@ -1,6 +1,11 @@
 const FoodEntry = require("../models/FoodEntry");
+const {
+  analyzeFood,
+} = require("../services/foodNutritionService");
 
-// Add a new food entry
+
+// ADD FOOD ENTRY
+
 const addFoodEntry = async (req, res) => {
   try {
     const {
@@ -53,22 +58,29 @@ const addFoodEntry = async (req, res) => {
   }
 };
 
-// Get today's food entries and nutrition totals
+
+// GET TODAY'S FOOD ENTRIES
+
 const getTodayFoodEntries = async (req, res) => {
   try {
     const startOfDay = new Date();
+
     startOfDay.setHours(0, 0, 0, 0);
 
     const endOfDay = new Date();
+
     endOfDay.setHours(24, 0, 0, 0);
 
     const foodEntries = await FoodEntry.find({
       user: req.user._id,
+
       loggedAt: {
         $gte: startOfDay,
         $lt: endOfDay,
       },
-    }).sort({ loggedAt: -1 });
+    }).sort({
+      loggedAt: -1,
+    });
 
     const totals = foodEntries.reduce(
       (result, entry) => {
@@ -89,31 +101,42 @@ const getTodayFoodEntries = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Today's food entries retrieved successfully",
+
+      message:
+        "Today's food entries retrieved successfully",
+
       totalEntries: foodEntries.length,
+
       totals,
+
       foodEntries,
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
+
       message: "Server error",
+
       error: error.message,
     });
   }
 };
 
-// Delete a food entry
+
+// DELETE FOOD ENTRY
+
 const deleteFoodEntry = async (req, res) => {
   try {
     const foodEntry = await FoodEntry.findOne({
       _id: req.params.id,
+
       user: req.user._id,
     });
 
     if (!foodEntry) {
       return res.status(404).json({
         success: false,
+
         message: "Food entry not found",
       });
     }
@@ -122,19 +145,98 @@ const deleteFoodEntry = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+
       message: "Food entry deleted successfully",
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
+
       message: "Server error",
+
       error: error.message,
     });
   }
 };
 
+
+// ANALYZE FOOD
+
+const analyzeFoodEntry = async (req, res) => {
+  try {
+    const {
+      foodName,
+      quantity,
+      unit = "g",
+    } = req.body;
+
+    if (!foodName || quantity == null) {
+      return res.status(400).json({
+        success: false,
+
+        message:
+          "Please provide food name and quantity",
+      });
+    }
+
+    const numericQuantity = Number(quantity);
+
+    if (
+      !Number.isFinite(numericQuantity) ||
+      numericQuantity <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+
+        message:
+          "Quantity must be greater than zero",
+      });
+    }
+
+    const nutrition = await analyzeFood(
+      foodName,
+      numericQuantity,
+      unit
+    );
+
+    return res.status(200).json({
+      success: true,
+
+      message: "Food analyzed successfully",
+
+      nutrition,
+    });
+  } catch (error) {
+    console.error(
+      "Food analysis error:",
+      error.response?.data || error.message
+    );
+
+    if (error.message === "Food not found") {
+      return res.status(404).json({
+        success: false,
+
+        message: "Food not found",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+
+      message: "Unable to analyze food",
+
+      error: error.message,
+    });
+  }
+};
+
+
 module.exports = {
   addFoodEntry,
+
   getTodayFoodEntries,
+
   deleteFoodEntry,
+
+  analyzeFoodEntry,
 };
